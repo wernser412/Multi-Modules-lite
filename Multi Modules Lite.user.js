@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ⚙ Multi Modules Lite
 // @namespace    http://tampermonkey.net/
-// @version      2026.12.27
+// @version      2026.12.28
 // @description  Framework modular + Ultra Unlock + Tooltip + módulos completos (cargados desde archivos separados)
 // @author       wernser412
 // @icon         https://github.com/wernser412/Multi-Modules-lite/raw/refs/heads/main/ICONO.png
@@ -42,88 +42,87 @@ const Core = {
 const FAB_VISIBLE_KEY = "mml_fab_visible";
 
 /********************************************************
- SITIOS POR MÓDULO
- Cada módulo tiene un interruptor "Todos los sitios". Si está apagado,
- debe tener al menos un sitio en su lista. Ejemplos de patrones:
-   youtube.com          -> youtube.com y subdominios (www., m., ...)
-   *.google.com         -> cualquier subdominio de google.com
-   reddit.com/r/*       -> solo URLs que empiecen así (host + ruta)
-   !mail.google.com     -> EXCLUIR este sitio (aunque otro patrón coincida)
+ SITIOS
+ Se agregan desde el menú de Tampermonkey (🌐 Agregar Sitios). Cada sitio
+ guarda sus propios módulos activados.
+   youtube.com          -> youtube.com y subdominios
+   reddit.com/r/*       -> solo direcciones que empiecen así
+   ejemplo.*            -> cualquier terminación
 ********************************************************/
-// Formato guardado por módulo: { all: true/false, list: ["youtube.com", ...] }
-//   all = true  -> funciona en TODOS los sitios (la lista se ignora)
-//   all = false -> funciona SOLO en los sitios de la lista (mínimo 1)
-function normalizeCfg(v) {
-  if (Array.isArray(v)) {                       // formato viejo: lista simple
-    const list = v.map(String).filter(Boolean);
-    return { all: !list.some(x => !x.startsWith("!")), list };
-  }
-  if (v && typeof v === "object") {
-    const list = Array.isArray(v.list) ? v.list.map(String).filter(Boolean) : [];
-    const hasSite = list.some(x => !x.trim().startsWith("!"));
-    return { all: v.all === true || !hasSite, list };
-  }
-  return null;
+
+const K_SITES = "mml_sitios";          // ["youtube.com", ...]
+const K_BY_SITE = "mml_por_sitio";     // { "youtube.com": { modulo: true } }
+const POS_KEY = "mml_fab_pos";
+
+const getSites = () => GM_getValue(K_SITES, []);
+const getBySite = () => GM_getValue(K_BY_SITE, {});
+
+const normalizeSite = (text) =>
+  String(text).trim().toLowerCase()
+    .replace(/^[a-z]+:\/\//, "")
+    .replace(/^www\./, "")
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "");
+
+function matches(pattern) {
+  const [host, ...rest] = pattern.split("/");
+  const current = location.hostname.toLowerCase().replace(/^www\./, "");
+  const re = new RegExp("^(.*\\.)?" +
+    host.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
+  if (!re.test(current)) return false;
+  const path = rest.join("/").replace(/\*+$/, "");
+  return !path || location.pathname.toLowerCase().slice(1).startsWith(path);
 }
 
-Core.sites = {};
-Object.entries(GM_getValue("modules_lite_sites", {}) || {}).forEach(([k, v]) => {
-  const c = normalizeCfg(v);
-  if (c) Core.sites[k] = c;
-});
-
-function saveSites() {
-  GM_setValue("modules_lite_sites", Core.sites);
+// Sitio agregado que corresponde a esta página (el más específico)
+function currentSite() {
+  return getSites().filter(matches).sort((a, b) => b.length - a.length)[0] || null;
 }
 
-function getCfg(name) {
-  if (Core.sites[name]) return Core.sites[name];
-  // Sitios por defecto: los de la propiedad `sites` del módulo, y si no tiene,
-  // los módulos de categoría "YouTube" quedan fijados a youtube.com.
-  const m = Core.modules[name];
-  const def = normalizeCfg(m?.sites) ||
-    (m?.category === "YouTube" ? { all: false, list: ["youtube.com"] } : null);
-  return def || { all: true, list: [] };
+let site = null;
+
+function loadSite() {
+  site = currentSite();
+  Core.settings = site ? { ...(getBySite()[site] || {}) } : {};
 }
 
-function hasSite(list) {
-  return list.some(x => !x.trim().startsWith("!"));
+// Primera vez: se conserva lo que ya tenías en youtube.com y en los sitios
+// que habías puesto en el botón 🌐 de algún módulo
+function migrate() {
+  if (GM_getValue(K_SITES, null) !== null) return;
+  const oldOn = GM_getValue("modules_lite_pro", {}) || {};
+  const oldSites = GM_getValue("modules_lite_sites", {}) || {};
+  const sites = new Set(["youtube.com"]);
+  Object.values(oldSites).forEach(cfg => {
+    const list = Array.isArray(cfg) ? cfg : (cfg?.all ? [] : cfg?.list || []);
+    list.filter(x => !String(x).startsWith("!")).map(normalizeSite).forEach(x => x && sites.add(x));
+  });
+  const bySite = {};
+  sites.forEach(name => {
+    bySite[name] = {};
+    Object.keys(oldOn).forEach(mod => {
+      if (!oldOn[mod]) return;
+      const cfg = oldSites[mod];
+      const list = Array.isArray(cfg) ? cfg : (cfg?.all ? [] : cfg?.list || []);
+      const only = list.filter(x => !String(x).startsWith("!")).map(normalizeSite);
+      const excluded = list.filter(x => String(x).startsWith("!")).map(x => normalizeSite(x.slice(1)));
+      if (excluded.includes(name) || (only.length && !only.includes(name))) return;
+      if (mod.startsWith("yt") && !cfg && name !== "youtube.com") return;
+      bySite[name][mod] = true;
+    });
+  });
+  GM_setValue(K_BY_SITE, bySite);
+  GM_setValue(K_SITES, [...sites]);
 }
 
-function globToRegex(glob) {
-  const esc = glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
-  return new RegExp("^" + esc + "$");
-}
-
-function patternMatches(pattern) {
-  const p = pattern.trim().toLowerCase().replace(/^https?:\/\//, "");
-  if (!p) return false;
-  const host = location.hostname.toLowerCase();
-  if (p.includes("/")) {
-    const target = host + location.pathname.toLowerCase();
-    const re = globToRegex(p.endsWith("*") ? p : p + "*");
-    // acepta también subdominios (www.reddit.com para "reddit.com/r/*")
-    return re.test(target) || (!p.startsWith("*") && globToRegex("*." + (p.endsWith("*") ? p : p + "*")).test(target));
-  }
-  if (p.includes("*")) return globToRegex(p).test(host);
-  return host === p || host.endsWith("." + p);
-}
-
-function siteAllowed(name) {
-  const cfg = getCfg(name);
-  if (cfg.all) return true;
-  const excludes = cfg.list.filter(x => x.trim().startsWith("!")).map(x => x.trim().slice(1));
-  const includes = cfg.list.filter(x => !x.trim().startsWith("!"));
-  if (excludes.some(patternMatches)) return false;
-  return includes.some(patternMatches);
-}
-
-function parseSites(text) {
-  return text.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
-}
+// Los módulos de YouTube solo se muestran y funcionan en YouTube
+const available = (m) => m.category !== "YouTube" || matches("youtube.com");
 
 function save() {
-  GM_setValue("modules_lite_pro", Core.settings);
+  if (!site) return;
+  const all = getBySite();
+  all[site] = Core.settings;
+  GM_setValue(K_BY_SITE, all);
 }
 
 function register(name, mod) {
@@ -138,11 +137,11 @@ function register(name, mod) {
 // Procesa todo lo que los archivos @require dejaron en la cola global.
 (window.__MML_QUEUE || []).forEach(({ name, mod }) => register(name, mod));
 
-// Enciende/apaga el módulo según: interruptor global + sitio actual permitido.
+// Enciende/apaga el módulo según lo guardado para este sitio.
 function apply(name) {
   const m = Core.modules[name];
   if (!m) return;
-  const shouldRun = Core.settings[name] === true && siteAllowed(name);
+  const shouldRun = !!site && Core.settings[name] === true && available(m);
   if (shouldRun && !m.enabled) {
     try {
       m.enable?.();
@@ -359,17 +358,76 @@ function ensureFabAttached() {
   handleFullscreenChange();
 }
 
+// El botón solo aparece en los sitios agregados
+const fabShown = () => fabVisibleState && !!site;
+
 function applyFabVisibility() {
   if (!fab) return;
   ensureFabAttached();
-  fab.style.display = fabVisibleState ? "flex" : "none";
-  if (!fabVisibleState) panel.classList.remove("open");
+  fab.style.display = fabShown() ? "flex" : "none";
+  if (!fabShown()) panel.classList.remove("open");
+  else placeUI();
 }
 
 function toggleFabVisibility() {
   fabVisibleState = !fabVisibleState;
   GM_setValue(FAB_VISIBLE_KEY, fabVisibleState);
   applyFabVisibility();
+}
+
+/* ---------- Posición del botón (se puede arrastrar) ---------- */
+
+let dragged = false;
+let dragPos = null;
+
+const limit = (v, max) => Math.min(Math.max(v, 0), Math.max(max, 0));
+
+function placeUI() {
+  if (!fab || !panel || fab.style.display === "none") return;
+  const width = document.documentElement.clientWidth;
+  const pos = dragPos || GM_getValue(POS_KEY, null) || { x: width - 64, y: 20 };
+  const left = limit(pos.x, width - 44);
+  const bottom = limit(pos.y, window.innerHeight - 44);
+  Object.assign(fab.style, { left: left + "px", bottom: bottom + "px", right: "auto" });
+
+  // El panel se abre junto al botón, hacia donde haya más espacio
+  const above = window.innerHeight - bottom - 60;
+  const openUp = above >= bottom - 16;
+  Object.assign(panel.style, {
+    right: "auto",
+    left: limit(left + 44 - 300, width - 300) + "px",
+    bottom: openUp ? bottom + 52 + "px" : "auto",
+    top: openUp ? "auto" : window.innerHeight - bottom + 8 + "px",
+    maxHeight: Math.max(Math.min(openUp ? above : bottom - 16, window.innerHeight * 0.7), 120) + "px"
+  });
+}
+
+function enableDrag() {
+  let start = null;
+  fab.style.touchAction = "none";
+  fab.onpointerdown = (e) => {
+    const r = fab.getBoundingClientRect();
+    start = { px: e.clientX, py: e.clientY, x: r.left, y: window.innerHeight - r.bottom };
+    dragged = false;
+    fab.setPointerCapture(e.pointerId);
+  };
+  fab.onpointermove = (e) => {
+    if (!start) return;
+    const dx = e.clientX - start.px;
+    const dy = e.clientY - start.py;
+    if (!dragged && Math.hypot(dx, dy) < 5) return; // sigue siendo un clic
+    dragged = true;
+    dragPos = { x: start.x + dx, y: start.y - dy };
+    placeUI();
+  };
+  fab.onpointerup = fab.onpointercancel = () => {
+    if (dragPos) {
+      GM_setValue(POS_KEY, { x: parseFloat(fab.style.left), y: parseFloat(fab.style.bottom) });
+    }
+    start = null;
+    dragPos = null;
+  };
+  window.addEventListener("resize", placeUI);
 }
 
 /********************************************************
@@ -379,10 +437,10 @@ function toggleFabVisibility() {
 function exportConfig() {
   const data = {
     app: "Multi Modules Lite",
-    version: 1,
+    version: 2,
     exported: new Date().toISOString(),
-    settings: Core.settings, // { nombreModulo: true/false }
-    sites: Core.sites        // { nombreModulo: { all: true/false, list: ["youtube.com", ...] } }
+    sitios: getSites(),
+    porSitio: getBySite()
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -395,57 +453,141 @@ function exportConfig() {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function resetConfig() {
-  if (!confirm("¿Restaurar la configuración de fábrica?\n\n" +
-    "• Todos los módulos quedarán desactivados.\n" +
-    "• Los sitios volverán a los de por defecto (YouTube solo en youtube.com, el resto en todos los sitios).\n\n" +
-    "Tip: usa ⬇ Exportar antes si quieres guardar tu configuración actual.")) return;
-  Core.settings = {};
-  Core.sites = {};
-  save();
-  saveSites();
-  openEditors.clear();
-  Object.keys(Core.modules).forEach(apply);
-  updateBadge();
-  render();
-}
-
+// Importar SUMA: agrega sitios y, en los repetidos, manda el archivo
 function importConfig() {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = ".json,application/json";
-  input.onchange = () => {
+  input.onchange = async () => {
     const file = input.files && input.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const data = JSON.parse(reader.result);
-        if (!data || typeof data !== "object" || typeof data.settings !== "object") {
-          throw new Error("formato inválido");
-        }
-        const settings = {};
-        Object.entries(data.settings || {}).forEach(([k, v]) => { settings[k] = v === true; });
-        const sites = {};
-        Object.entries(data.sites || {}).forEach(([k, v]) => {
-          const c = normalizeCfg(v);
-          if (c) sites[k] = c;
-        });
-        Core.settings = settings;
-        Core.sites = sites;
-        save();
-        saveSites();
-        Object.keys(Core.modules).forEach(apply);
-        updateBadge();
-        render();
-        alert("Configuración importada correctamente.");
-      } catch (e) {
-        alert("No se pudo importar: el archivo no es un JSON válido de Multi Modules Lite.");
-      }
-    };
-    reader.readAsText(file);
+    try {
+      const data = JSON.parse(await file.text());
+      if (!Array.isArray(data?.sitios)) throw new Error("formato");
+      const all = getBySite();
+      Object.entries(data.porSitio || {}).forEach(([name, mods]) => {
+        const key = normalizeSite(name);
+        if (!key || !mods || typeof mods !== "object") return;
+        all[key] = { ...all[key] };
+        Object.entries(mods).forEach(([mod, on]) => { all[key][mod] = on === true; });
+      });
+      GM_setValue(K_BY_SITE, all);
+      setSites([...getSites(), ...data.sitios]);
+      alert("Configuración importada correctamente.");
+    } catch {
+      alert("No se pudo importar: no es un archivo exportado por esta versión.");
+    }
   };
   input.click();
+}
+
+function resetConfig() {
+  if (!confirm("¿Desactivar todos los módulos de " + site + " y olvidar su configuración?")) return;
+  Core.settings = {};
+  save();
+  refreshSite();
+}
+
+/* ---------- Cambios de sitio ---------- */
+
+function refreshSite() {
+  loadSite();
+  Object.keys(Core.modules).forEach(apply);
+  updateBadge();
+  applyFabVisibility();
+  if (panel?.classList.contains("open")) render();
+}
+
+function setSites(list) {
+  GM_setValue(K_SITES, [...new Set(list.map(normalizeSite).filter(Boolean))]);
+  refreshSite();
+  renderSites();
+}
+
+/********************************************************
+ VENTANA DE SITIOS
+********************************************************/
+
+let sitesHost = null;
+let sitesList = null;
+
+function make(tag, text, css) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (css) el.style.cssText = css;
+  return el;
+}
+
+function openSites() {
+  if (!sitesHost) buildSites();
+  if (!sitesHost.isConnected) document.documentElement.appendChild(sitesHost);
+  sitesHost.style.display = "block";
+  renderSites();
+}
+
+function buildSites() {
+  // Aislada en Shadow DOM para que el CSS de la página no la deforme
+  sitesHost = make("div", "", "position:fixed; top:20px; right:20px; z-index:2147483647;");
+  sitesHost.id = "mml-sites-window";
+  const root = sitesHost.attachShadow({ mode: "open" });
+  const style = make("style", `
+    * { box-sizing:border-box; font-family:Segoe UI,Arial,sans-serif; font-size:12.5px; }
+    .box { width:min(340px,90vw); max-height:80vh; overflow:auto; background:#14161a; color:#eee;
+      border:1px solid #333; border-radius:12px; padding:12px; box-shadow:0 14px 40px rgba(0,0,0,.55); }
+    .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; }
+    button { background:#2a2e36; color:#eee; border:0; border-radius:7px; padding:6px 10px; cursor:pointer; }
+    button:hover { background:#3a3f4a; }
+    input { flex:1; min-width:0; background:#1d2025; color:#eee; border:1px solid #444; border-radius:7px; padding:6px 8px; }
+    span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  `);
+  const box = make("div");
+  box.className = "box";
+  const button = (text, action) => {
+    const b = make("button", text);
+    b.type = "button";
+    b.onclick = action;
+    return b;
+  };
+  const row = (...children) => {
+    const r = make("div");
+    r.className = "row";
+    r.append(...children);
+    return r;
+  };
+
+  const input = make("input");
+  input.type = "text";
+  input.placeholder = "ejemplo.com";
+  const add = (text) => {
+    setSites([...getSites(), text]);
+    input.value = "";
+  };
+  input.onkeydown = (e) => { if (e.key === "Enter") add(input.value); };
+
+  sitesList = make("div");
+  box.append(
+    row(make("span", "🌐 Sitios", "font-weight:700"), button("✕", () => { sitesHost.style.display = "none"; })),
+    row(input, button("Agregar", () => add(input.value))),
+    row(button("＋ Sitio actual", () => add(location.hostname))),
+    sitesList,
+    row(button("⬇ Exportar", exportConfig), button("⬆ Importar", importConfig))
+  );
+  root.append(style, box);
+  ["keydown", "keyup", "keypress"].forEach(t => sitesHost.addEventListener(t, e => e.stopPropagation()));
+}
+
+function renderSites() {
+  if (!sitesList) return;
+  sitesList.replaceChildren(...getSites().map(name => {
+    const r = make("div");
+    r.className = "row";
+    const remove = make("button", "Quitar");
+    remove.type = "button";
+    // Sus módulos se conservan por si vuelves a agregarlo
+    remove.onclick = () => setSites(getSites().filter(x => x !== name));
+    r.append(make("span", name), remove);
+    return r;
+  }));
 }
 
 function createUI() {
@@ -497,25 +639,13 @@ function createUI() {
     render();
   };
 
-  const btnExport = document.createElement("button");
-  btnExport.className = "mml-headbtn";
-  btnExport.textContent = "⬇ Exportar";
-  btnExport.title = "Guardar módulos activados y sitios en un archivo JSON";
-  btnExport.onclick = exportConfig;
-
-  const btnImport = document.createElement("button");
-  btnImport.className = "mml-headbtn";
-  btnImport.textContent = "⬆ Importar";
-  btnImport.title = "Cargar un archivo JSON exportado antes";
-  btnImport.onclick = importConfig;
-
   const btnReset = document.createElement("button");
   btnReset.className = "mml-headbtn";
   btnReset.textContent = "↺ Restaurar";
-  btnReset.title = "Deja todo como viene de fábrica: módulos desactivados y sitios por defecto";
+  btnReset.title = "Desactiva todos los módulos de este sitio";
   btnReset.onclick = resetConfig;
 
-  headBtns.append(btnAll, btnNone, btnExport, btnImport, btnReset);
+  headBtns.append(btnAll, btnNone, btnReset);
   head.append(title, headBtns);
 
   const body = document.createElement("div");
@@ -524,15 +654,19 @@ function createUI() {
   const foot = document.createElement("div");
   foot.className = "mml-foot";
   foot.textContent = "Multi Modules Lite";
+  foot.id = "mml-foot";
 
   panel.append(head, body, foot);
 
   document.documentElement.append(fab, panel);
 
+  enableDrag();
+
   fab.onclick = () => {
+    if (dragged) { dragged = false; return; }
     const opening = !panel.classList.contains("open");
     panel.classList.toggle("open", opening);
-    if (opening) render();
+    if (opening) { render(); placeUI(); }
   };
 
   updateBadge();
@@ -567,175 +701,42 @@ function observeFab() {
   if (watchdogTimer) clearInterval(watchdogTimer);
   watchdogTimer = setInterval(() => {
     ensureFabAttached();
-    if (fab) fab.style.display = fabVisibleState ? "flex" : "none";
+    if (currentSite() !== site) refreshSite(); // cambió la dirección sin recargar
+    if (fab) fab.style.display = fabShown() ? "flex" : "none";
   }, 1500);
 }
-
-const openEditors = new Set(); // editores 🌐 abiertos (se conservan al redibujar)
 
 function render() {
   if (!panel) return;
   const body = panel.querySelector(".mml-body");
   while (body.firstChild) body.removeChild(body.firstChild);
+  const foot = panel.querySelector(".mml-foot");
+  if (foot) foot.textContent = "Módulos de " + site;
 
   const byCategory = {};
-  Object.values(Core.modules).forEach(m => {
+  Object.values(Core.modules).filter(available).forEach(m => {
     (byCategory[m.category] ||= []).push(m);
   });
 
   Object.entries(byCategory).forEach(([cat, mods]) => {
-    const catLabel = document.createElement("div");
-    catLabel.className = "mml-cat";
-    catLabel.textContent = cat;
-    body.appendChild(catLabel);
+    body.appendChild(Object.assign(make("div", cat), { className: "mml-cat" }));
 
     mods.forEach(m => {
-      const item = document.createElement("div");
-      item.className = "mml-item";
+      const item = Object.assign(make("div"), { className: "mml-item" });
+      const row = Object.assign(make("div"), { className: "mml-row" });
+      const label = Object.assign(make("div"), { className: "mml-label" });
+      label.appendChild(Object.assign(make("div", m.title || m.name), { className: "mml-title" }));
+      if (m.desc) label.appendChild(Object.assign(make("div", m.desc), { className: "mml-desc" }));
 
-      const row = document.createElement("div");
-      row.className = "mml-row";
-
-      const label = document.createElement("div");
-      label.className = "mml-label";
-
-      const titleEl = document.createElement("div");
-      titleEl.className = "mml-title";
-      titleEl.textContent = m.title || m.name;
-      label.appendChild(titleEl);
-
-      const cfg = getCfg(m.name);
-      const sites = cfg.all ? [] : cfg.list;
-      const allowedHere = siteAllowed(m.name);
-
-      const descEl = document.createElement("div");
-      descEl.className = "mml-desc";
-      if (sites.length) {
-        descEl.textContent = (allowedHere ? "🌐 " : "🚫 No activo aquí · 🌐 ") + sites.join(", ");
-      } else {
-        descEl.textContent = m.desc || "";
-      }
-      if (descEl.textContent) label.appendChild(descEl);
-
-      item.classList.toggle("mml-off", !allowedHere);
-
-      // Botón 🌐 + interruptor
-      const right = document.createElement("div");
-      right.className = "mml-rowright";
-
-      const siteBtn = document.createElement("button");
-      siteBtn.className = "mml-sitebtn" + (!cfg.all ? " on" : "");
-      siteBtn.textContent = "🌐";
-      siteBtn.title = "Elegir en qué sitios funciona este módulo";
-
-      const sw = document.createElement("label");
-      sw.className = "mml-switch";
-
-      const cb = document.createElement("input");
+      const sw = Object.assign(make("label"), { className: "mml-switch" });
+      const cb = make("input");
       cb.type = "checkbox";
       cb.checked = !!Core.settings[m.name];
       cb.onchange = () => toggle(m.name, cb.checked);
+      sw.append(cb, Object.assign(make("span"), { className: "mml-slider" }));
 
-      const slider = document.createElement("span");
-      slider.className = "mml-slider";
-
-      sw.append(cb, slider);
-      right.append(siteBtn, sw);
-      row.append(label, right);
-
-      // Editor de sitios (desplegable)
-      const editor = document.createElement("div");
-      editor.className = "mml-sites" + (openEditors.has(m.name) ? " open" : "");
-
-      const commit = () => {
-        saveSites();
-        apply(m.name);
-        updateBadge();
-        render();
-      };
-
-      // Interruptor "Todos los sitios"
-      const allRow = document.createElement("div");
-      allRow.className = "mml-allrow";
-      const allLabel = document.createElement("span");
-      allLabel.textContent = "🌐 Todos los sitios";
-      const allSw = document.createElement("label");
-      allSw.className = "mml-switch";
-      const allCb = document.createElement("input");
-      allCb.type = "checkbox";
-      allCb.checked = cfg.all;
-      const allSlider = document.createElement("span");
-      allSlider.className = "mml-slider";
-      allSw.append(allCb, allSlider);
-      allRow.append(allLabel, allSw);
-
-      const siteBox = document.createElement("div");
-      siteBox.style.display = cfg.all ? "none" : "block";
-
-      const hint = document.createElement("div");
-      hint.className = "mml-hint";
-      hint.textContent = "Solo funcionará en estos sitios (separados por coma, mínimo uno). " +
-        "Ej: youtube.com, *.google.com, reddit.com/r/*. Con ! se excluye: !music.youtube.com";
-
-      const input = document.createElement("input");
-      input.type = "text";
-      input.placeholder = "youtube.com";
-      input.value = cfg.list.join(", ");
-
-      const btns = document.createElement("div");
-      btns.className = "mml-sitebtns";
-
-      const bThis = document.createElement("button");
-      bThis.textContent = "＋ Este sitio";
-      bThis.onclick = () => {
-        const list = parseSites(input.value);
-        const host = location.hostname.replace(/^www\./, "");
-        if (!list.includes(host)) list.push(host);
-        input.value = list.join(", ");
-      };
-
-      const bSave = document.createElement("button");
-      bSave.textContent = "Guardar";
-      bSave.onclick = () => {
-        const list = parseSites(input.value);
-        if (!hasSite(list)) {
-          alert("Agrega al menos un sitio, o activa \"Todos los sitios\".");
-          return;
-        }
-        Core.sites[m.name] = { all: false, list };
-        commit();
-      };
-
-      allCb.onchange = () => {
-        if (allCb.checked) {
-          Core.sites[m.name] = { all: true, list: parseSites(input.value) };
-        } else {
-          // Al apagar "Todos", siempre debe quedar al menos un sitio activo:
-          // si no hay ninguno, se pone el sitio actual.
-          const list = parseSites(input.value);
-          if (!hasSite(list)) list.push(location.hostname.replace(/^www\./, ""));
-          Core.sites[m.name] = { all: false, list };
-        }
-        openEditors.add(m.name);
-        commit();
-      };
-
-      input.addEventListener("keydown", (e) => {
-        e.stopPropagation();
-        if (e.key === "Enter") bSave.click();
-      });
-
-      btns.append(bThis, bSave);
-      siteBox.append(hint, input, btns);
-      editor.append(allRow, siteBox);
-
-      siteBtn.onclick = () => {
-        editor.classList.toggle("open");
-        if (editor.classList.contains("open")) openEditors.add(m.name);
-        else openEditors.delete(m.name);
-      };
-
-      item.append(row, editor);
+      row.append(label, sw);
+      item.append(row);
       body.appendChild(item);
     });
   });
@@ -750,6 +751,8 @@ const wait = setInterval(() => {
   if (!document.documentElement) return;
 
   clearInterval(wait);
+  migrate();
+  loadSite();
   createUI();
 
   setTimeout(() => {
@@ -761,6 +764,10 @@ const wait = setInterval(() => {
 
 }, 50);
 
-GM_registerMenuCommand("⚙ Mostrar/Ocultar botón flotante", toggleFabVisibility);
+// Solo en la página principal. El primero sale arriba en el menú.
+if (window.top === window.self) {
+  GM_registerMenuCommand("👁 Mostrar/Ocultar GUI", toggleFabVisibility);
+  GM_registerMenuCommand("🌐 Agregar Sitios", openSites);
+}
 
 })();
