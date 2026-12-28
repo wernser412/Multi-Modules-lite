@@ -1,10 +1,8 @@
 # Multi Modules Lite
 
-**Última actualización:** 27 de diciembre de 2026 
+**Última actualización:** 27 de diciembre de 2026
 
-Framework modular para **Tampermonkey** que reúne varias mejoras para sitios web en un único UserScript. Cada función es un módulo independiente que se activa desde un panel flotante y puede limitarse a los sitios que elijas.
-
-![GUI](GUI.png)
+Framework modular para **Tampermonkey** que reúne varias mejoras para sitios web en un único UserScript. Cada función es un módulo independiente que se activa desde un panel flotante. Funciona en los sitios que agregues, y cada uno guarda sus propios módulos.
 
 ## 📥 Instalación
 
@@ -15,19 +13,17 @@ Framework modular para **Tampermonkey** que reúne varias mejoras para sitios we
 
 ## 🖥️ Uso
 
-1. Haz clic en el botón flotante **⚙** para abrir el panel.
-2. Activa los módulos que quieras usar.
-3. Con el botón **🌐** de cada módulo elige en qué sitios funciona.
+1. En el menú de Tampermonkey elige **🌐 Agregar Sitios**.
+2. Escribe una dirección o pulsa **＋ Sitio actual**.
+3. Haz clic en el botón **⚙** y activa los módulos para ese sitio.
 
-El botón flotante se puede mostrar u ocultar desde el menú de Tampermonkey.
+El botón se puede arrastrar y recuerda su posición. **👁 Mostrar/Ocultar GUI** lo esconde desde el menú de Tampermonkey; los módulos siguen funcionando.
 
 ## ✨ Características
 
-- Activación individual de cada módulo, organizado por categorías.
-- Selección de sitios por módulo.
-- Contador de módulos activos en la página actual.
+- Módulos distintos en cada sitio.
+- Contador de módulos activos.
 - Exportar e importar la configuración en JSON.
-- Restauración de la configuración de fábrica.
 - Compatible con pantalla completa y navegación dinámica (SPA).
 
 ## 🧩 Módulos
@@ -46,7 +42,7 @@ El botón flotante se puede mostrar u ocultar desde el menú de Tampermonkey.
 
 ### YouTube
 
-Estos módulos vienen limitados a `youtube.com` por defecto.
+Estos módulos solo aparecen en `youtube.com`.
 
 | Módulo | Qué hace |
 |---|---|
@@ -66,26 +62,29 @@ Se cambian con el botón **🧩** (abajo a la izquierda).
 
 Para desactivar ambos, vuelve a elegir el modo activo.
 
-## 🌐 Elegir sitios
-
-Con **🌐 Todos los sitios** apagado, el módulo funciona solo en los sitios de su lista, separados por comas.
+## 🌐 Patrones de sitios
 
 | Patrón | Resultado |
 |---|---|
-| `youtube.com` | El dominio y sus subdominios |
-| `*.google.com` | Solo subdominios |
-| `reddit.com/r/*` | Solo direcciones que empiecen así |
-| `*, !ejemplo.com` | Todos los sitios excepto ese |
+| `ejemplo.com` | El dominio y sus subdominios |
+| `ejemplo.com/foro` | Solo direcciones que empiecen así |
+| `ejemplo.*` | El dominio con cualquier terminación |
+
+Si varios patrones coinciden, se usa el más largo.
 
 ## ⚙ Panel de control
 
 | Botón | Función |
 |---|---|
-| **Activar todo** | Enciende todos los módulos. |
-| **Desactivar** | Apaga todos los módulos. |
-| **⬇ Exportar** | Guarda módulos activados y sitios en un archivo JSON. |
-| **⬆ Importar** | Carga un archivo exportado y reemplaza la configuración actual. |
-| **↺ Restaurar** | Desactiva todo y recupera los sitios por defecto. |
+| **Activar todo** | Enciende los módulos en este sitio. |
+| **Desactivar** | Apaga los módulos en este sitio. |
+| **↺ Restaurar** | Borra la configuración de este sitio. |
+
+**⬇ Exportar** e **⬆ Importar** están en **🌐 Agregar Sitios**. Importar suma sitios; en los repetidos, manda el archivo.
+
+## 🔗 Script relacionado
+
+**[Seleccionar y Ocultar](https://github.com/wernser412/Seleccionar-y-ocultar):** oculta elementos de una página con un clic.
 
 ## 🛠 Estructura
 
