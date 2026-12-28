@@ -15,7 +15,7 @@
         this.active = true;
 
         // ---------- Config / persistencia ----------
-        const MODE_KEY = "mml_hz_mode"; // "float" | "overlay" | null (sin elegir todavía)
+        const MODE_KEY = "mml_hz_mode"; // "float" (por defecto) | "overlay" | "off"
         const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
         const MIN_SIZE = 48; // tamaño mínimo para no activar con iconos/avatares/sprites
 
@@ -317,10 +317,7 @@
 
         /********************************************************
          MODO 1: Panel flotante
-         Los controles aparecen pegados justo arriba del panel
-         ampliado (no como un botón suelto en otra parte de la
-         pantalla), y solo mientras el panel está activo: hay una
-         imagen en hover, o quedó fijado con 📌. Si no, están ocultos.
+         Solo muestra la imagen ampliada, sin herramientas.
         ********************************************************/
         const initFloatMode = () => {
           // ---------- Panel de preview ----------
@@ -332,155 +329,9 @@
           wrap.appendChild(panel);
           document.documentElement.appendChild(wrap);
 
-          // ---------- Toolbar: fila de controles pegada arriba del panel ----------
-          const toolbar = document.createElement("div");
-          toolbar.id = "mml-hz-toolbar";
-
-          const btnRotateLeft = makeBtn("⟲", "Rotar 90° a la izquierda");
-          const btnRotateRight = makeBtn("⟳", "Rotar 90° a la derecha");
-          const btnFlipH = makeBtn("⇋", "Voltear horizontal");
-          const btnFlipV = makeBtn("⇕", "Voltear vertical");
-          const sep1 = document.createElement("div");
-          sep1.className = "mml-hz-sep";
-          const btnZoomOut = makeBtn("−", "Alejar");
-          const btnZoomIn = makeBtn("+", "Acercar");
-          const sep2 = document.createElement("div");
-          sep2.className = "mml-hz-sep";
-          const btnPin = makeBtn("📌", "Fijar: mantener visible aunque el mouse salga de la imagen");
-          const btnReset = makeBtn("↺", "Restablecer todo");
-
-          toolbar.append(
-            btnRotateLeft, btnRotateRight, btnFlipH, btnFlipV,
-            sep1, btnZoomOut, btnZoomIn,
-            sep2, btnPin, btnReset
-          );
-          document.documentElement.appendChild(toolbar);
-
-          // ---------- Mostrar/ocultar panel + controles juntos ----------
           const setPanelVisible = (visible) => {
             wrap.style.display = visible ? "block" : "none";
-            toolbar.style.display = visible ? "flex" : "none";
           };
-
-          // ---------- Posicionar la toolbar pegada arriba del panel ----------
-          // Se ancla al contenedor "wrap" (no al <img> transformado), para
-          // que rotar/zoomear/mover la imagen no haga saltar la toolbar.
-          const positionToolbar = () => {
-            if (wrap.style.display === "none") return;
-            const r = wrap.getBoundingClientRect();
-            if (!r.width || !r.height) return;
-            const tw = toolbar.offsetWidth || 260;
-            const th = toolbar.offsetHeight || 42;
-            let left = r.left + r.width / 2 - tw / 2;
-            left = clamp(left, 4, window.innerWidth - tw - 4);
-            let top = r.top - th - 8;
-            if (top < 4) top = r.top + 6; // si no entra arriba, se superpone en el borde superior del panel
-            toolbar.style.left = `${left}px`;
-            toolbar.style.top = `${top}px`;
-          };
-
-          // ---------- Estado de transformación de la imagen ----------
-          const state = { rot: 0, flipH: false, flipV: false, zoom: 1, pinned: false, panX: 0, panY: 0 };
-
-          const applyTransform = () => {
-            panel.style.transform =
-              `translate(${state.panX}px, ${state.panY}px) rotate(${state.rot}deg) scale(${state.zoom * (state.flipH ? -1 : 1)}, ${state.zoom * (state.flipV ? -1 : 1)})`;
-          };
-
-          const resetState = () => {
-            state.rot = 0;
-            state.flipH = false;
-            state.flipV = false;
-            state.zoom = 1;
-            state.panX = 0;
-            state.panY = 0;
-            btnFlipH.classList.remove("mml-hz-active");
-            btnFlipV.classList.remove("mml-hz-active");
-            applyTransform();
-          };
-
-          btnRotateLeft.addEventListener("click", (e) => {
-            e.stopPropagation();
-            state.rot = (state.rot - 90) % 360;
-            applyTransform();
-          });
-          btnRotateRight.addEventListener("click", (e) => {
-            e.stopPropagation();
-            state.rot = (state.rot + 90) % 360;
-            applyTransform();
-          });
-          btnFlipH.addEventListener("click", (e) => {
-            e.stopPropagation();
-            state.flipH = !state.flipH;
-            btnFlipH.classList.toggle("mml-hz-active", state.flipH);
-            applyTransform();
-          });
-          btnFlipV.addEventListener("click", (e) => {
-            e.stopPropagation();
-            state.flipV = !state.flipV;
-            btnFlipV.classList.toggle("mml-hz-active", state.flipV);
-            applyTransform();
-          });
-          btnZoomOut.addEventListener("click", (e) => {
-            e.stopPropagation();
-            state.zoom = clamp(state.zoom - 0.25, 0.5, 4);
-            applyTransform();
-          });
-          btnZoomIn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            state.zoom = clamp(state.zoom + 0.25, 0.5, 4);
-            applyTransform();
-          });
-          btnPin.addEventListener("click", (e) => {
-            e.stopPropagation();
-            state.pinned = !state.pinned;
-            btnPin.classList.toggle("mml-hz-active", state.pinned);
-            panel.classList.toggle("mml-hz-pannable", state.pinned);
-          });
-          btnReset.addEventListener("click", (e) => {
-            e.stopPropagation();
-            resetState();
-          });
-
-          // La toolbar se reposiciona sola (pegada arriba del panel) cada
-          // vez que la imagen ampliada cambia de tamaño o la ventana se
-          // redimensiona/hace scroll.
-          panel.addEventListener("load", positionToolbar);
-          const onWindowResize = () => positionToolbar();
-          window.addEventListener("resize", onWindowResize);
-          window.addEventListener("scroll", onWindowResize, true);
-
-          // ---------- Arrastrar la imagen ampliada (pan, solo si está 📌) ----------
-          let panning = false;
-          let panStartX = 0, panStartY = 0, panOrigX = 0, panOrigY = 0;
-
-          const onPanStart = (e) => {
-            if (!state.pinned) return;
-            panning = true;
-            panel.classList.add("mml-hz-panning");
-            panel.setPointerCapture(e.pointerId);
-            panStartX = e.clientX;
-            panStartY = e.clientY;
-            panOrigX = state.panX;
-            panOrigY = state.panY;
-            e.preventDefault();
-          };
-          const onPanMove = (e) => {
-            if (!panning) return;
-            state.panX = panOrigX + (e.clientX - panStartX);
-            state.panY = panOrigY + (e.clientY - panStartY);
-            applyTransform();
-          };
-          const onPanEnd = (e) => {
-            if (!panning) return;
-            panning = false;
-            panel.classList.remove("mml-hz-panning");
-            try { panel.releasePointerCapture(e.pointerId); } catch {}
-          };
-          panel.addEventListener("pointerdown", onPanStart);
-          panel.addEventListener("pointermove", onPanMove);
-          panel.addEventListener("pointerup", onPanEnd);
-          panel.addEventListener("pointercancel", onPanEnd);
 
           let lastUrl = "";
           let lastSide = "";
@@ -494,7 +345,7 @@
           };
 
           const scheduleHide = () => {
-            if (!lastUrl || state.pinned) return;
+            if (!lastUrl) return;
             cancelHide();
             hideTimer = setTimeout(() => {
               lastUrl = "";
@@ -516,12 +367,7 @@
           };
 
           const onMove = (e) => {
-            if (panning) {
-              cancelHide();
-              return;
-            }
-
-            if (wrap.contains(e.target) || toolbar.contains(e.target)) {
+            if (wrap.contains(e.target)) {
               cancelHide();
               return;
             }
@@ -545,11 +391,9 @@
             if (url !== lastUrl) {
               lastUrl = url;
               panel.src = url;
-              resetState();
             }
             positionPanel(e.clientX);
             setPanelVisible(true);
-            positionToolbar();
           };
 
           const onLeaveWindow = (e) => {
@@ -562,16 +406,8 @@
           return function teardown() {
             document.removeEventListener("mousemove", onMove, true);
             document.removeEventListener("mouseout", onLeaveWindow, true);
-            window.removeEventListener("resize", onWindowResize);
-            window.removeEventListener("scroll", onWindowResize, true);
-            panel.removeEventListener("load", positionToolbar);
-            panel.removeEventListener("pointerdown", onPanStart);
-            panel.removeEventListener("pointermove", onPanMove);
-            panel.removeEventListener("pointerup", onPanEnd);
-            panel.removeEventListener("pointercancel", onPanEnd);
             cancelHide();
             wrap.remove();
-            toolbar.remove();
           };
         };
 
@@ -904,7 +740,7 @@
 
         const setMenuOpen = (open) => modeMenu.classList.toggle("mml-hz-mode-open", open);
 
-        let currentMode = GM_getValue(MODE_KEY, null);
+        let currentMode = GM_getValue(MODE_KEY, null) || "float";
         let teardownActive = null;
 
         const updateModeButtons = () => {
@@ -912,7 +748,7 @@
           btnModeOverlay.classList.toggle("mml-hz-mode-active", currentMode === "overlay");
           btnModeFloat.title = currentMode === "float" ? "Tocar de nuevo para desactivar" : "";
           btnModeOverlay.title = currentMode === "overlay" ? "Tocar de nuevo para desactivar" : "";
-          modeFab.classList.toggle("mml-hz-mode-set", !!currentMode);
+          modeFab.classList.toggle("mml-hz-mode-set", currentMode === "float" || currentMode === "overlay");
           modeFab.title = currentMode
             ? "Cambiar modo de Image Hover Zoom"
             : "Elegí un modo para activar Image Hover Zoom";
@@ -928,7 +764,7 @@
             // Volver a elegir el modo ya activo lo desactiva por completo,
             // hasta que se elija (de nuevo) alguno de los dos modos.
             currentMode = null;
-            GM_setValue(MODE_KEY, null);
+            GM_setValue(MODE_KEY, "off");
             updateModeButtons();
             setMenuOpen(true);
             return;
