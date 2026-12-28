@@ -82,10 +82,6 @@ Si varios patrones coinciden, se usa el más largo.
 
 **⬇ Exportar** e **⬆ Importar** están en **🌐 Agregar Sitios**. Importar suma sitios; en los repetidos, manda el archivo.
 
-## 🔗 Script relacionado
-
-**[Seleccionar y Ocultar](https://github.com/wernser412/Seleccionar-y-ocultar):** oculta elementos de una página con un clic.
-
 ## 🛠 Estructura
 
 ```
