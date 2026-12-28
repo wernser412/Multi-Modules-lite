@@ -6,132 +6,102 @@
     name: "forceLazyLoadImages",
     mod: {
       title: "🖼 Forzar carga de imágenes",
-      desc: "Carga todas las imágenes al instante, sin esperar al scroll",
+      desc: "Carga las imágenes sin esperar al scroll (modo seguro)",
       category: "General",
 
       enable() {
-
         if (this.active) return;
         this.active = true;
 
-        // Atributos típicos que usan las librerías de lazy-load (lazysizes,
-        // yall.js, WordPress, la mayoría de webs de noticias/tiendas, etc.)
-        // para guardar la URL real de la imagen hasta que "toca" cargarla.
+        // Modo seguro: no se cambian clases, no se reemplaza
+        // IntersectionObserver y no se pisa una imagen que ya es real.
         const LAZY_ATTRS = [
-          "data-src", "data-lazy-src", "data-original", "data-src-retina",
-          "data-lazy", "data-echo", "data-url", "data-actualsrc"
+          "data-src", "data-lazy-src", "data-original",
+          "data-src-retina", "data-lazy", "data-echo", "data-actualsrc"
         ];
         const LAZY_SRCSET_ATTRS = ["data-srcset", "data-lazy-srcset"];
 
+        // ¿El src actual está vacío o es un relleno provisional?
+        const isPlaceholder = (src) =>
+          !src ||
+          src === "about:blank" ||
+          src.startsWith("data:image/") ||
+          /(placeholder|blank|spacer|loading|spinner|lazy)[^/]*\.(gif|png|svg)(\?|$)/i.test(src);
+
+        // Solo valores que parecen una dirección (no "true", "1", JSON, etc.)
+        const looksLikeUrl = (val) =>
+          /^(https?:)?\/\//i.test(val) ||
+          /\.(jpe?g|png|gif|webp|avif|svg|bmp)(\?|#|$)/i.test(val);
+
         const revealImg = (img) => {
-          if (img.dataset.mmlLazyDone) return;
-          img.dataset.mmlLazyDone = "1";
+          // Lazy-loading nativo del navegador
+          if (img.getAttribute("loading") === "lazy") img.loading = "eager";
 
-          // 1) Sacar el lazy-loading nativo del navegador.
-          if (img.loading === "lazy") img.loading = "eager";
+          if (!isPlaceholder(img.getAttribute("src"))) return;
 
-          // 2) Copiar cualquier atributo data-* con la URL real a src/srcset.
-          for (const attr of LAZY_ATTRS) {
-            const val = img.getAttribute(attr);
-            if (val && img.src !== val) {
-              img.src = val;
-              break;
-            }
-          }
           for (const attr of LAZY_SRCSET_ATTRS) {
             const val = img.getAttribute(attr);
-            if (val) {
+            if (val && !img.getAttribute("srcset")) {
               img.srcset = val;
               break;
             }
           }
-
-          // 3) Muchas libs marcan la imagen como "cargada" solo cuando
-          // detectan estas clases; se las agregamos para que no se quede
-          // en blur/placeholder aunque ya tenga la imagen real.
-          img.classList.remove("lazyload", "lazy");
-          img.classList.add("lazyloaded", "loaded");
+          for (const attr of LAZY_ATTRS) {
+            const val = img.getAttribute(attr);
+            if (val && looksLikeUrl(val) && img.getAttribute("src") !== val) {
+              img.src = val;
+              break;
+            }
+          }
         };
+
+        const BG_SELECTOR = "[data-bg], [data-background-image]";
 
         const revealBg = (el) => {
-          // Fondos lazy (div con data-bg / data-background-image)
-          const bgAttr = el.getAttribute("data-bg") || el.getAttribute("data-background-image");
-          if (bgAttr && !el.dataset.mmlBgDone) {
-            el.dataset.mmlBgDone = "1";
-            el.style.backgroundImage = `url("${bgAttr}")`;
+          const val = el.getAttribute("data-bg") || el.getAttribute("data-background-image");
+          if (val && looksLikeUrl(val) && !val.startsWith("url(") && !el.style.backgroundImage) {
+            el.style.backgroundImage = `url("${val}")`;
           }
         };
 
-        const scan = (root = document) => {
+        const scan = (root) => {
+          if (root.matches?.("img")) revealImg(root);
+          if (root.matches?.(BG_SELECTOR)) revealBg(root);
           root.querySelectorAll?.("img").forEach(revealImg);
-          root.querySelectorAll?.("[data-bg], [data-background-image]").forEach(revealBg);
+          root.querySelectorAll?.(BG_SELECTOR).forEach(revealBg);
         };
 
-        scan();
+        let observer;
+        let timer;
 
-        // Imágenes que se agregan después (scroll infinito, SPA, carruseles).
-        const observer = new MutationObserver((mutations) => {
-          for (const m of mutations) {
-            for (const node of m.addedNodes) {
-              if (node.nodeType !== 1) continue;
-              if (node.tagName === "IMG") revealImg(node);
-              else scan(node);
-            }
-            if (m.type === "attributes" && m.target.tagName === "IMG") {
-              revealImg(m.target);
-            }
-          }
-        });
-        observer.observe(document.documentElement, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ["data-src", "data-lazy-src", "data-original", "src"]
-        });
+        // Se espera a que la página termine de cargar y arrancar sus scripts
+        const start = () => {
+          timer = setTimeout(() => {
+            scan(document);
 
-        // Truco: algunas librerías deciden cuándo cargar mirando
-        // IntersectionObserver. Lo reemplazamos por una versión que avisa
-        // "ya está visible" de inmediato para cualquier elemento que se
-        // observe, así esas libs cargan todo apenas arrancan.
-        if (!window.__mmlOrigIntersectionObserver) {
-          window.__mmlOrigIntersectionObserver = window.IntersectionObserver;
-          window.IntersectionObserver = function (callback, options) {
-            const fakeObserver = new window.__mmlOrigIntersectionObserver(callback, options);
-            const origObserve = fakeObserver.observe.bind(fakeObserver);
-            fakeObserver.observe = (target) => {
-              origObserve(target);
-              requestAnimationFrame(() => {
-                const rect = target.getBoundingClientRect();
-                callback([{
-                  isIntersecting: true,
-                  intersectionRatio: 1,
-                  target,
-                  boundingClientRect: rect,
-                  intersectionRect: rect,
-                  rootBounds: null,
-                  time: performance.now()
-                }], fakeObserver);
-              });
-            };
-            return fakeObserver;
-          };
-        }
+            // Imágenes agregadas después (scroll infinito, carruseles)
+            observer = new MutationObserver((mutations) => {
+              for (const m of mutations) {
+                if (m.type === "attributes") scan(m.target);
+                else m.addedNodes.forEach((n) => n.nodeType === 1 && scan(n));
+              }
+            });
+            observer.observe(document.documentElement, {
+              childList: true,
+              subtree: true,
+              attributes: true,
+              attributeFilter: [...LAZY_ATTRS, ...LAZY_SRCSET_ATTRS, "data-bg", "data-background-image"]
+            });
+          }, 1000);
+        };
 
-        // Reintento periódico corto por si alguna imagen se pierde el
-        // primer pase (por ejemplo, cargó su data-src un instante después).
-        let ticks = 0;
-        this._interval = setInterval(() => {
-          scan();
-          if (++ticks >= 10) clearInterval(this._interval);
-        }, 800);
+        if (document.readyState === "complete") start();
+        else window.addEventListener("load", start, { once: true });
 
         this._cleanup = () => {
-          observer.disconnect();
-          clearInterval(this._interval);
-          if (window.__mmlOrigIntersectionObserver) {
-            window.IntersectionObserver = window.__mmlOrigIntersectionObserver;
-            window.__mmlOrigIntersectionObserver = null;
-          }
+          window.removeEventListener("load", start);
+          clearTimeout(timer);
+          observer?.disconnect();
           this.active = false;
         };
       },
