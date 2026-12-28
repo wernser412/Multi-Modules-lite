@@ -1,141 +1,101 @@
 # Multi Modules Lite
 
-**Última Actualización:** 15 de diciembre de 2026
+**Última actualización:** 27 de diciembre de 2026 
 
-Framework modular para **Tampermonkey** que reúne múltiples mejoras para distintos sitios web en un único UserScript. Cada función se encuentra implementada como un módulo independiente que puede activarse o desactivarse individualmente desde un panel flotante moderno.
+Framework modular para **Tampermonkey** que reúne varias mejoras para sitios web en un único UserScript. Cada función es un módulo independiente que se activa desde un panel flotante y puede limitarse a los sitios que elijas.
 
 ![GUI](GUI.png)
 
-## 📖 Descripción
-
-**Multi Modules Lite** es un framework modular para **Tampermonkey** diseñado para agrupar diversas utilidades en un solo script.
-
-Cada característica funciona como un módulo independiente cargado mediante `@require`, lo que facilita mantener el código organizado y ampliar el proyecto simplemente agregando nuevos módulos.
-
-El usuario puede habilitar o deshabilitar cada módulo desde un menú flotante integrado, sin necesidad de modificar el código fuente.
-
----
-
-# 📥 Instalación
+## 📥 Instalación
 
 1. Instala la extensión **Tampermonkey** en tu navegador.
+2. Instala el script:
+   **➡️ [Instalar Script](https://github.com/wernser412/Multi-Modules-lite/raw/refs/heads/main/Multi%20Modules%20Lite.user.js)**
+3. Si el script no se ejecuta en Chrome o Edge, abre los detalles de Tampermonkey en la página de extensiones y activa **Permitir secuencias de comandos de usuario**.
 
-2. Instala el script desde GitHub:
+## 🖥️ Uso
 
-**➡️ [Instalar Script](https://github.com/wernser412/Multi-Modules-lite/raw/refs/heads/main/Multi%20Modules%20Lite.user.js)**
+1. Haz clic en el botón flotante **⚙** para abrir el panel.
+2. Activa los módulos que quieras usar.
+3. Con el botón **🌐** de cada módulo elige en qué sitios funciona.
 
----
+El botón flotante se puede mostrar u ocultar desde el menú de Tampermonkey.
 
-# ✨ Características
+## ✨ Características
 
-- ⚙ Framework modular basado en módulos independientes.
-- 🧩 Carga automática de módulos mediante `@require`.
-- 🎛 Panel flotante moderno para administrar los módulos.
-- 🔘 Activación y desactivación individual de cada módulo.
-- 🚀 Botón flotante siempre disponible.
-- 📌 Posibilidad de mostrar u ocultar el botón desde el menú de Tampermonkey.
-- 🔢 Contador de módulos activos.
-- 📂 Organización por categorías.
-- 💾 Configuración guardada automáticamente.
-- 📱 Compatible con navegación dinámica (SPA).
-- 🖥 Compatible con pantalla completa (Fullscreen API).
-- 🔄 Restauración automática del panel tras cambios dinámicos del DOM.
-- 🎨 Interfaz moderna con animaciones suaves.
-- 🛡 Sistema preparado para agregar nuevos módulos fácilmente.
+- Activación individual de cada módulo, organizado por categorías.
+- Selección de sitios por módulo.
+- Contador de módulos activos en la página actual.
+- Exportar e importar la configuración en JSON.
+- Restauración de la configuración de fábrica.
+- Compatible con pantalla completa y navegación dinámica (SPA).
 
----
+## 🧩 Módulos
 
-# 🧩 Módulos incluidos
+### General
 
-Actualmente el proyecto incluye los siguientes módulos:
+| Módulo | Qué hace |
+|---|---|
+| 🖼 **Desbloquear web** | Permite copiar, seleccionar texto, usar el menú contextual y traducir con Chrome. |
+| 🖼 **Image Tooltip Pro** | Muestra una vista previa de la imagen y copia su URL tras una cuenta de 10 segundos. |
+| 🔍 **Image Hover Zoom** | Amplía imágenes al pasar el mouse. Ver los modos más abajo. |
+| 🔗 **Seleccionar texto dentro de links** | Permite marcar texto sin abrir el enlace. |
+| 🧩 **Desbloquear iframes** | Vuelve a permitir clics en contenido incrustado que los tiene desactivados. |
+| 👁 **Mostrar contraseñas** | Las muestra siempre o solo al pasar el mouse. El panel es movible y aparece en páginas con campos de contraseña. |
+| 🖼 **Forzar carga de imágenes** | Carga las imágenes diferidas sin esperar al scroll, en modo seguro. |
 
-- 🔓 **Ultra Unlock**
-  - Elimina diversas restricciones impuestas por sitios web.
-  - Permite copiar texto.
-  - Permite seleccionar contenido bloqueado.
-  - Reactiva el menú contextual.
-  - Desbloquea eventos bloqueados por JavaScript.
+### YouTube
 
-- 🖼 **Image Tooltip**
-  - Muestra una vista previa ampliada al pasar el cursor sobre imágenes.
+Estos módulos vienen limitados a `youtube.com` por defecto.
 
-- 🔗 **Link Select**
-  - Permite seleccionar fácilmente el texto de los enlaces.
+| Módulo | Qué hace |
+|---|---|
+| ⏩ **Botón de velocidad** | Lista de velocidades de 0.5× a 3×. |
+| 🔊 **Volumen avanzado** | Volumen de hasta 300 % con control vertical. |
+| 🎧 **Sincronizar audio** | Atrasa el audio cuando va adelantado al video. Se recuerda por video. |
+| 💬 **Ocultar comentarios** | Botón para mostrar u ocultar los comentarios. |
 
-- 🪟 **Iframe Unlock**
-  - Elimina restricciones comunes aplicadas a iframes.
+> **Volumen avanzado** depende de `Modules/ytAudioSync.js`, porque comparten la cadena de audio.
 
-- ▶ **YouTube Speed Button**
-  - Añade controles rápidos para modificar la velocidad de reproducción.
+## 🔍 Modos de Image Hover Zoom
 
-- 🔊 **YouTube Volume Boost**
-  - Permite aumentar el volumen por encima del límite normal.
+Se cambian con el botón **🧩** (abajo a la izquierda).
 
-- 🎧 **YouTube Audio Sync**
-  - Corrige videos cuyo audio va adelantado respecto a la imagen, atrasándolo en milisegundos.
-  - Botón ⏱ en el reproductor con slider y ajuste fino (±10 / ±50 ms).
-  - El ajuste se recuerda por video y se desactiva durante los anuncios.
-  - Comparte la cadena de audio con Volume Boost (ambos dependen de `Modules/ytAudioSync.js`).
+- **Panel flotante** (por defecto): solo muestra la imagen ampliada, sin herramientas.
+- **Sobre la imagen:** muestra un botón de pantalla completa. Allí puedes rotar, voltear, hacer zoom, fijar y restablecer.
 
-- 💬 **YouTube Toggle Comments**
-  - Permite mostrar u ocultar rápidamente la sección de comentarios.
+Para desactivar ambos, vuelve a elegir el modo activo.
 
----
+## 🌐 Elegir sitios
 
-# 🖥️ Uso
+Con **🌐 Todos los sitios** apagado, el módulo funciona solo en los sitios de su lista, separados por comas.
 
-1. Instala el UserScript.
-2. Aparecerá el botón flotante ⚙.
-3. Haz clic sobre él para abrir el panel.
-4. Activa únicamente los módulos que desees utilizar.
-5. Los cambios se aplican inmediatamente.
+| Patrón | Resultado |
+|---|---|
+| `youtube.com` | El dominio y sus subdominios |
+| `*.google.com` | Solo subdominios |
+| `reddit.com/r/*` | Solo direcciones que empiecen así |
+| `*, !ejemplo.com` | Todos los sitios excepto ese |
 
----
+## ⚙ Panel de control
 
-# ⚙ Panel de control
+| Botón | Función |
+|---|---|
+| **Activar todo** | Enciende todos los módulos. |
+| **Desactivar** | Apaga todos los módulos. |
+| **⬇ Exportar** | Guarda módulos activados y sitios en un archivo JSON. |
+| **⬆ Importar** | Carga un archivo exportado y reemplaza la configuración actual. |
+| **↺ Restaurar** | Desactiva todo y recupera los sitios por defecto. |
 
-El panel permite:
+## 🛠 Estructura
 
-- Activar un módulo.
-- Desactivar un módulo.
-- Activar todos los módulos.
-- Desactivar todos los módulos.
-- Visualizar los módulos organizados por categorías.
-- Ver la cantidad de módulos activos.
+```
+Multi Modules Lite.user.js   Núcleo y panel
+Modules/                     Un archivo .js por módulo, cargado con @require
+```
 
----
+Para agregar un módulo, crea su archivo en `Modules/`, regístralo en `window.__MML_QUEUE` y añade su línea `@require` en el script principal.
 
-# 💾 Configuración
-
-El estado de cada módulo se guarda automáticamente utilizando el almacenamiento de Tampermonkey.
-
-Al volver a abrir el navegador, los módulos previamente activados se restauran automáticamente.
-
----
-
-# 🧩 Arquitectura modular
-
-Cada módulo se desarrolla como un archivo JavaScript independiente y se carga automáticamente mediante `@require`.
-
-Esto permite:
-
-- Agregar nuevos módulos sin modificar el núcleo.
-- Mantener el código organizado.
-- Facilitar el mantenimiento del proyecto.
-- Compartir módulos entre distintos proyectos.
-
----
-
-# 🌐 Sitios compatibles
-
-El framework puede ejecutarse en cualquier sitio web.
-
-Algunos módulos están diseñados específicamente para determinados sitios, como YouTube, mientras que otros funcionan de forma general en cualquier página.
-
----
-
-# 📄 Licencia
+## 📄 Licencia
 
 Este proyecto se distribuye bajo la licencia **MIT**.
-
-Consulta el archivo **LICENSE** para más información.
